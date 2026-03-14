@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snow Accumulation - Welcome to Vibecoding World</title>
+    <style>
+        /* 필기체 폰트 임포트 */
+        @import url('https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&display=swap');
+
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        canvas {
+            display: block;
+        }
+        #ui-overlay {
+            position: fixed;
+            top: 20px;
+            width: 100%;
+            text-align: center;
+            color: rgba(255, 255, 255, 0.2);
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 10px;
+            pointer-events: none;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-overlay">Silent snow piling up below</div>
+    <canvas id="snowCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('snowCanvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        let textPoints = [];
+        const particleCount = 4000; // 대문자가 되어 픽셀 면적이 넓어지므로 입자 수를 더 늘림
+        const mouse = { x: -1000, y: -1000, radius: 180 };
+
+        const config = {
+            // 모든 문구를 대문자로 수정
+            line1: "WELCOME TO",
+            line2: "VIBECODING WORLD",
+            fontFamily: "'Dancing Script', cursive",
+            particleColor: "#ffffff"
+        };
+
+        // 폰트 로드 확인 후 실행
+        document.fonts.ready.then(() => {
+            init();
+        });
+
+        function init() {
+            resize();
+            animate();
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            createTextPoints();
+            createParticles();
+        }
+
+        function createTextPoints() {
+            textPoints = [];
+            const tempCanvas = document.createElement('canvas');
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCanvas.width = canvas.width;
+            tempCanvas.height = canvas.height;
+
+            // 대문자는 소문자보다 크기 때문에 다이나믹 사이즈를 살짝 조정
+            let dynamicSize = canvas.width / 16;
+            if (dynamicSize > 60) dynamicSize = 60;
+            if (dynamicSize < 26) dynamicSize = 26;
+
+            tempCtx.font = `bold ${dynamicSize}px ${config.fontFamily}`;
+            tempCtx.textAlign = 'center';
+            tempCtx.textBaseline = 'middle';
+            tempCtx.fillStyle = 'white';
+            
+            const textY = canvas.height * 0.65;
+            const lineSpacing = dynamicSize * 1.0;
+
+            // 대문자 문구 출력
+            tempCtx.fillText(config.line1, canvas.width / 2, textY - lineSpacing / 2);
+            tempCtx.fillText(config.line2, canvas.width / 2, textY + lineSpacing / 2);
+
+            const imageData = tempCtx.getImageData(0, 0, canvas.width, canvas.height).data;
+
+            const gap = 2; 
+            for (let y = 0; y < canvas.height; y += gap) {
+                for (let x = 0; x < canvas.width; x += gap) {
+                    const index = (y * canvas.width + x) * 4;
+                    if (imageData[index + 3] > 128) {
+                        textPoints.push({ x: x, y: y });
+                    }
+                }
+            }
+        }
+
+        class Particle {
+            constructor(isTextParticle, targetX, targetY) {
+                this.isTextParticle = isTextParticle;
+                this.baseX = targetX;
+                this.baseY = targetY;
+                this.reset(true);
+            }
+
+            reset(initial = false) {
+                this.x = this.isTextParticle ? this.baseX : Math.random() * canvas.width;
+                
+                if (initial) {
+                    this.y = Math.random() * -canvas.height * 2.5 - 100;
+                } else {
+                    this.y = Math.random() * -300 - 20;
+                }
+                
+                this.size = Math.random() * 1.2 + 0.4;
+                this.speedY = Math.random() * 0.4 + 0.25; 
+                this.opacity = Math.random() * 0.4 + 0.4;
+                this.active = false; 
+            }
+
+            update() {
+                let dx = mouse.x - this.x;
+                let dy = mouse.y - this.y;
+                let distance = Math.sqrt(dx * dx + dy * dy);
+                
+                if (distance < mouse.radius) {
+                    let force = (mouse.radius - distance) / mouse.radius;
+                    let angle = Math.atan2(dy, dx);
+                    this.x -= Math.cos(angle) * force * 15;
+                    this.y -= Math.sin(angle) * force * 15;
+                    this.active = false; 
+                }
+
+                if (this.isTextParticle && !this.active) {
+                    this.y += this.speedY;
+
+                    if (this.y >= this.baseY) {
+                        this.y = this.baseY;
+                        this.x = this.baseX; 
+                        this.active = true;
+                    }
+                } else if (this.active) {
+                    this.y = this.baseY + Math.sin(Date.now() * 0.001 + this.baseX) * 0.1;
+                } else {
+                    this.y += this.speedY;
+                    if (this.y > canvas.height) {
+                        this.y = -10;
+                        this.x = Math.random() * canvas.width;
+                    }
+                }
+            }
+
+            draw() {
+                ctx.fillStyle = `rgba(255, 255, 255, ${this.opacity})`;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function createParticles() {
+            particles = [];
+            for (let i = 0; i < textPoints.length; i++) {
+                particles.push(new Particle(true, textPoints[i].x, textPoints[i].y));
+            }
+            const extra = Math.max(500, particleCount - textPoints.length);
+            for (let i = 0; i < extra; i++) {
+                particles.push(new Particle(false));
+            }
+        }
+
+        function animate() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            for (let i = 0; i < particles.length; i++) {
+                particles[i].update();
+                particles[i].draw();
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        window.addEventListener('mousemove', (e) => {
+            mouse.x = e.clientX;
+            mouse.y = e.clientY;
+        });
+
+        window.addEventListener('touchstart', (e) => {
+            mouse.x = e.touches[0].clientX;
+            mouse.y = e.touches[0].clientY;
+        });
+
+        window.addEventListener('touchend', () => {
+            mouse.x = -1000;
+            mouse.y = -1000;
+        });
+
+        window.addEventListener('resize', resize);
+
+    </script>
+</body>
+</html>
